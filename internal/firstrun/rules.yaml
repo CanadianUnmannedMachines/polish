@@ -1,0 +1,54 @@
+# Built-in first-run rules, embedded into polish.
+#
+# Keys are the package under test ("*" = every run). Within a package, rules
+# are tried in order on each `uiautomator dump`; the first rule with a
+# matching node fires, then polish dumps again. Put more specific rules first.
+#
+# match fields (all set fields must match): id, text, text_regex, desc,
+# desc_regex, class, checked, package. package defaults to the key, so a rule
+# under com.opera.browser never taps another app's UI.
+# action: tap (default) | back | key KEYCODE_...
+#
+# Add your own rules in a file named by first_run.rules_file (same format);
+# they are tried before these, and a rule with the same name replaces the
+# built-in one. To find what to match, open the screen on the phone and run
+#   polish firstrun -package <pkg> -dry-run
+# (or: adb shell "uiautomator dump /dev/stdout | cat").
+
+com.opera.browser:
+  # Verified on Opera 104.4 / Android 16 (Pixel 7 Pro), English UI.
+  - name: opera-welcome-terms
+    note: Welcome screen ("By using this application you are agreeing to Opera's Terms of Service"). Compose button with no resource-id.
+    match: { text: "Next" }
+  - name: opera-data-deselect-all
+    note: Data collection details, reached through Customize. Turns every purpose off.
+    match: { id: "com.opera.browser:id/menu_item_toggle", desc: "Deselect all" }
+  - name: opera-data-confirm
+    note: Data collection details, after everything is deselected.
+    match: { id: "com.opera.browser:id/confirm_button" }
+  - name: opera-data-customize
+    note: '"Help us make Opera better" consent screen. Customize leads to opting out; Allow is never tapped.'
+    match: { id: "com.opera.browser:id/customize_button" }
+  - name: opera-skip
+    note: '"Set Opera as your default browser?" and "Stay up to date" (notifications) screens.'
+    match: { id: "com.opera.browser:id/skip_button" }
+  - name: opera-start-browsing
+    note: '"Set up your browser" wallpaper and interests screen. Opera then opens the URL from the launch intent.'
+    match: { text: "Start browsing" }
+
+com.android.chrome:
+  # Taken from Chrome's resource names; not yet verified on a device.
+  - name: chrome-fre-without-account
+    note: Sign-in first-run screen, "Use without an account".
+    match: { id: "com.android.chrome:id/signin_fre_dismiss_button" }
+  - name: chrome-fre-accept-terms
+    note: Older first-run screen, "Accept & continue".
+    match: { id: "com.android.chrome:id/terms_accept" }
+  - name: chrome-no-thanks
+    note: Sync / history sync / notification promos.
+    match: { text: "No thanks", class: "android.widget.Button" }
+
+"*":
+  - name: android-notification-permission-deny
+    note: Android 13+ runtime permission dialog (e.g. POST_NOTIFICATIONS). Always declines.
+    match: { id: "com.android.permissioncontroller:id/permission_deny_button" }

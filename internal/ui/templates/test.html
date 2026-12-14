@@ -1,0 +1,22 @@
+{{define "content"}}
+<p class="crumbs"><a href="/">Results</a> › test history</p>
+<h1>{{.Name}} <small>{{.Suite}}</small></h1>
+{{if .History}}
+<table class="list">
+  <thead><tr><th>Status</th><th>Browser</th><th>Chrome</th><th>Device</th><th>Time</th><th>Error</th><th>Run</th></tr></thead>
+  <tbody>
+  {{range .History}}
+  <tr>
+    <td><span class="badge st-t-{{.Status}}">{{.Status}}</span></td>
+    <td>{{.Run.BrowserName}} {{.Run.VersionName}}</td>
+    <td class="mono">{{.Run.ChromeVersion}}</td>
+    <td>Android {{.Run.AndroidRelease}} · {{.Run.DeviceName}}</td>
+    <td class="num">{{durms .DurationMS}}</td>
+    <td>{{if .ErrorMessage}}<details><summary>{{.ErrorMessage}}</summary>{{if .ErrorStack}}<pre>{{.ErrorStack}}</pre>{{end}}</details>{{end}}</td>
+    <td><a href="/runs/{{.RunID}}">#{{.RunID}}</a> <small>{{ago .Run.CreatedAt}}</small></td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}<p class="empty">No results for this test.</p>{{end}}
+{{end}}

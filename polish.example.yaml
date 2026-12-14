@@ -1,0 +1,72 @@
+# polish configuration. Copy to polish.yaml and edit.
+
+# adb server polish connects to (it must already be running: `adb start-server`).
+adb_server_addr: localhost:5037
+
+# Drop folder written by the APK pull tool:
+#   <watch_root>/<package_name>/<version_name>/<version_code>/*.apk
+watch_root: /path/to/apks
+poll_interval: 10s
+# A version folder must be unchanged for this many polls (and every APK must
+# be a complete zip) before it is installed. A `.done` file in the folder
+# skips the wait.
+stable_polls: 3
+
+# The test page. polish appends cb=http://127.0.0.1:<port>/cb/<runID>.
+test_url: http://example.com/
+
+# HTTP server for callbacks, the UI and the API. The port is reverse-forwarded
+# to every phone (adb reverse), so the page reaches it as 127.0.0.1.
+listen_addr: ":8090"
+
+# How many times every new build is tested on every device. Repeat runs reuse
+# the installed build and only restart the browser.
+#   0 failures in N runs => failure rate < ~3/N with 95% confidence
+#   (100 runs: < 3%, 1000 runs: < 0.3%, 3000 runs: < 0.1%).
+# Time per device ≈ repetitions × (suite time + ~10 s launch overhead); the
+# 7 phones run in parallel.
+repetitions: 1000
+# Keep raw callback payloads of passing repeat iterations (off saves a lot of
+# disk; parsed tests, logs and crashes are always kept).
+keep_passing_events: false
+
+run_timeout: 10m        # no final result after this long => timeout
+heartbeat_timeout: 2m   # no message from the page for this long => hung
+crash_grace: 5s         # wait this long after a crash for a final result
+
+db_path: polish.db
+
+# Tap through browsers' first-run setup screens (welcome, terms, default
+# browser, notifications, data consent) using uiautomator. Built-in rules
+# cover Opera (and Chrome, unverified); see README "First-run screens".
+first_run:
+  enabled: true
+  max_duration: 90s        # stops earlier once the page reports in
+  # rules_file: first-run-rules.yaml   # your own rules, tried before the built-in ones
+
+# Optional allowlist + labels. Without it every connected device is used.
+# devices:
+#   R58M12345AB: "Pixel 4 (Android 10)"
+#   2A111FDH200ABC: "Pixel 9 (Android 16)"
+
+browsers:
+  com.android.chrome:
+    name: Chrome
+  com.chrome.beta:
+    name: Chrome Beta
+  com.opera.browser:
+    name: Opera
+  com.sec.android.app.sbrowser:
+    name: Samsung Internet
+    # first_run: false   # set up by hand instead of with first-run rules
+  com.microsoft.emmx:
+    name: Edge
+    repetitions: 200   # per-browser override
+  com.google.android.webview:
+    name: Chrome WebView
+    kind: webview_provider   # the webview_host app below is launched instead
+
+# App that loads a URL from a VIEW intent in a WebView (for WebView providers).
+webview_host:
+  package: com.example.webviewshell
+  activity: .MainActivity

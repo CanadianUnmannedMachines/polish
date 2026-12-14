@@ -1,0 +1,68 @@
+{{define "content"}}
+<p class="crumbs"><a href="/">Results</a> › {{.Name}}</p>
+<h1>{{.Name}} <small class="mono">{{.Package}}</small></h1>
+
+<section class="panel">
+  <h2>Re-test</h2>
+  <form method="post" action="/browsers/{{path .Package}}/retest" class="retest">
+    <label>Version
+      <select name="version_code">
+        {{range .Versions}}<option value="{{.AV.VersionCode}}">{{.AV.VersionName}} ({{.AV.VersionCode}})</option>{{end}}
+      </select>
+    </label>
+    <fieldset>
+      <legend>Devices <small>(none selected = all)</small></legend>
+      {{range .Devices}}<label class="chk"><input type="checkbox" name="devices" value="{{.Serial}}"> Android {{.AndroidRelease}} · {{.Name}}{{if not .Online}} <span class="off">offline</span>{{end}}</label>{{end}}
+    </fieldset>
+    <label>Reason <input type="text" name="reason" placeholder="e.g. fix for flaky IndexedDB test"></label>
+    <label>Repetitions per device <input type="number" name="repeat" min="1" max="100000" value="1"> <small class="muted">new builds use {{.Repetitions}}; at 1000 clean runs the failure rate is bounded below 0.3%</small></label>
+    <label class="chk"><input type="checkbox" name="reinstall"> Reinstall even if this version is already installed</label>
+    <button>Queue re-test</button>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Versions <small>all runs on all devices · versions are compared with the previous one (two-proportion test, p &lt; 0.01)</small></h2>
+  <table class="list">
+    <thead><tr><th>Version</th><th>Code</th><th>Chrome</th><th>minSdk</th><th>Detected</th><th>Completed runs</th><th>Pass rate (95% CI)</th><th>Crash rate</th><th>vs previous</th></tr></thead>
+    <tbody>
+    {{range .Versions}}
+    <tr>
+      <td><a href="/?package={{q .AV.Package}}">{{.AV.VersionName}}</a></td>
+      <td class="mono">{{.AV.VersionCode}}</td>
+      <td class="mono">{{if .Chrome}}{{.Chrome}}{{else}}—{{end}}</td>
+      <td>{{if .AV.MinSDK}}{{.AV.MinSDK}}{{else}}?{{end}}</td>
+      <td>{{ago .AV.DetectedAt}}</td>
+      <td>{{.Pass.N}}{{if .O.Active}} <small class="muted">+{{.O.Active}} queued</small>{{end}}{{if .O.Unsupported}} <small class="muted">· {{.O.Unsupported}} unsupported</small>{{end}}</td>
+      <td>{{if .Pass.N}}<div class="bar"><span style="width:{{printf "%.0f" (mul100 .Pass.P)}}%"></span></div> <b>{{.Pass.Pct}}</b> <small class="muted">{{.Pass.CI}}</small>{{else}}—{{end}}</td>
+      <td>{{if .Crash.K}}<span class="badge st-crashed">{{.Crash.Pct}}</span> <small>{{.Crash.K}}</small>{{else if .Pass.N}}0{{end}}</td>
+      <td>{{if .Worse}}<span class="badge st-failed" title="p = {{printf "%.2g" .P}}">worse than {{.Previous}}</span>{{else if .Better}}<span class="badge st-passed" title="p = {{printf "%.2g" .P}}">better than {{.Previous}}</span>{{else if .Previous}}<small class="muted" title="p = {{printf "%.2g" .P}}">no significant change</small>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+<section class="panel">
+  <h2>Recent runs</h2>
+  {{template "runlist" .Recent}}
+</section>
+{{end}}
+
+{{define "runlist"}}
+<table class="list">
+  <thead><tr><th>Run</th><th>Version</th><th>Device</th><th>Status</th><th>Tests</th><th>Trigger</th><th>Started</th></tr></thead>
+  <tbody>
+  {{range .}}
+  <tr>
+    <td><a href="/runs/{{.ID}}">#{{.ID}}</a></td>
+    <td>{{.BrowserName}} {{.VersionName}}</td>
+    <td>Android {{.AndroidRelease}} · {{.DeviceName}}</td>
+    <td><span class="badge {{statusClass .Status}}">{{statusLabel .Status}}</span>{{if .Detail}}<br><small>{{.Detail}}</small>{{end}}</td>
+    <td>{{if .Total}}{{.Passed}}/{{.Total}}{{end}}</td>
+    <td>{{.Trigger}}{{if .Reason}}<br><small>{{.Reason}}</small>{{end}}</td>
+    <td>{{ago .CreatedAt}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

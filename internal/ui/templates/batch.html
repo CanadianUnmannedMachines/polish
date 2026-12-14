@@ -1,0 +1,94 @@
+{{define "content"}}
+<p class="crumbs"><a href="/">Results</a> › {{if .TotalRow.Package}}<a href="/browsers/{{path .TotalRow.Package}}">{{.TotalRow.BrowserName}}</a> › {{end}}batch{{if .Device}} › <a href="/batches/{{path .ID}}">all devices</a>{{end}}</p>
+<h1>{{.TotalRow.BrowserName}} {{.TotalRow.VersionName}} <small class="mono">batch {{.ID}}{{if .Device}} · {{.Device}}{{end}}</small></h1>
+
+<section class="panel">
+  <div class="summary">
+    <div><span class="big">{{.TotalRow.Pass.Pct}}</span><small>pass rate · 95% CI {{.TotalRow.Pass.CI}}</small></div>
+    <div><span class="big">{{.Total.Completed}}</span><small>completed of {{.Total.Runs}}</small></div>
+    <div><span class="big">{{.Total.Crashed}}</span><small>crashed · {{.TotalRow.Crash.Pct}}</small></div>
+    <div><span class="big">{{.Total.Active}}</span><small>queued / running{{if .ETA}} · ~{{.ETA}} left{{end}}</small></div>
+  </div>
+  {{if .TotalRow.Bound}}<p class="muted">No failures in {{.Total.Completed}} runs: with 95% confidence the failure rate is {{.TotalRow.Bound}}.</p>{{end}}
+  {{if .Crashes}}<p>Crash kinds: {{range $k, $v := .Crashes}}<span class="badge st-crashed">{{statusLabel $k}} {{$v}}</span> {{end}}</p>{{end}}
+  {{if .Total.Active}}
+  <form method="post" action="/batches/{{path .ID}}/cancel" class="inline" onsubmit="return confirm('Cancel all queued runs{{if .Device}} on this device{{end}}?')">
+    {{if .Device}}<input type="hidden" name="device" value="{{.Device}}">{{end}}
+    <button class="danger">Cancel queued runs{{if .Device}} on this device{{end}}</button>
+  </form>
+  {{end}}
+</section>
+
+<section class="panel">
+  <h2>Per device</h2>
+  <table class="list">
+    <thead><tr><th>Device</th><th>Progress</th><th>Pass rate (95% CI)</th><th>Passed</th><th>Failed</th><th>Crashed</th><th>Hung/timeout</th><th>Other</th><th>Avg run</th><th>ETA</th></tr></thead>
+    <tbody>
+    {{range .Rows}}
+    <tr>
+      <td><a href="/batches/{{path $.ID}}?device={{q .Serial}}">Android {{.AndroidRelease}} · {{.DeviceName}}</a></td>
+      <td>{{.Completed}}/{{.Runs}}{{if .Active}} <small class="muted">({{.Active}} left)</small>{{end}}</td>
+      <td>{{if .Pass.N}}<b>{{.Pass.Pct}}</b> <small class="muted">{{.Pass.CI}}</small>{{if .Bound}}<br><small class="muted">failure rate {{.Bound}}</small>{{end}}{{else}}—{{end}}</td>
+      <td>{{.Passed}}</td>
+      <td>{{if .Failed}}<span class="badge st-failed">{{.Failed}}</span>{{else}}0{{end}}</td>
+      <td>{{if .Crashed}}<span class="badge st-crashed">{{.Crashed}}</span> <small>{{.Crash.Pct}}</small>{{else}}0{{end}}</td>
+      <td>{{if .Hang.K}}<span class="badge st-hung">{{.Hang.K}}</span>{{else}}0{{end}}</td>
+      <td><small>{{if .Unsupported}}{{.Unsupported}} unsupported OS {{end}}{{if .InstallFailed}}{{.InstallFailed}} install failed {{end}}{{if .Error}}{{.Error}} error {{end}}{{if .Cancelled}}{{.Cancelled}} cancelled{{end}}</small></td>
+      <td>{{if .AvgRunMS}}{{durms .AvgRunMS}}{{else}}—{{end}}</td>
+      <td>{{if .ETA}}{{.ETA}}{{else}}—{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+
+<section class="panel">
+  <h2>Flaky / failing tests {{if .Flaky}}<small>(tests that failed at least once, worst first)</small>{{end}}</h2>
+  {{if .Flaky}}
+  <input type="search" class="filter" placeholder="Filter tests…" data-filter="#flaky tbody tr">
+  <table id="flaky" class="list">
+    <thead><tr><th>Suite</th><th>Test</th><th>Failed</th><th>Failure rate (95% CI)</th><th>Example error</th></tr></thead>
+    <tbody>
+    {{range .Flaky}}
+    <tr>
+      <td>{{.Suite}}</td>
+      <td><a href="/tests?suite={{q .Suite}}&name={{q .Name}}">{{.Name}}</a></td>
+      <td>{{.Fail.K}}/{{.Fail.N}}</td>
+      <td><b>{{.Fail.Pct}}</b> <small class="muted">{{.Fail.CI}}</small></td>
+      <td><small>{{.Message}}</small></td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="muted">No test has failed in this batch{{if .Device}} on this device{{end}}.</p>{{end}}
+</section>
+
+<section class="panel">
+  <h2>Runs that did not pass {{if .Problems}}<small>(newest 200)</small>{{end}}</h2>
+  {{if .Problems}}{{template "batchruns" .Problems}}{{else}}<p class="muted">None.</p>{{end}}
+</section>
+
+<section class="panel">
+  <h2>Latest runs</h2>
+  {{template "batchruns" .Recent}}
+</section>
+{{end}}
+
+{{define "batchruns"}}
+<table class="list">
+  <thead><tr><th>Run</th><th>Iteration</th><th>Device</th><th>Status</th><th>Tests</th><th>Duration</th><th>Finished</th></tr></thead>
+  <tbody>
+  {{range .}}
+  <tr>
+    <td><a href="/runs/{{.ID}}">#{{.ID}}</a></td>
+    <td>{{.Iteration}}/{{.Iterations}}</td>
+    <td>Android {{.AndroidRelease}} · {{.DeviceName}}</td>
+    <td><span class="badge {{statusClass .Status}}">{{statusLabel .Status}}</span>{{if .Detail}}<br><small>{{.Detail}}</small>{{end}}</td>
+    <td>{{if .Total}}{{.Passed}}/{{.Total}}{{end}}</td>
+    <td>{{dur .Duration}}</td>
+    <td>{{ago .FinishedAt}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

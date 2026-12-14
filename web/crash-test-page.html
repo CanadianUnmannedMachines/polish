@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>polish crash test page</title>
+<!-- Load first so every console message and error is captured. -->
+<script src="polish-client.js"></script>
+<style>
+  body { font: 15px/1.4 system-ui, sans-serif; margin: 1rem; }
+  code { background: #eee; padding: 0 .2em; }
+  #status { font-weight: bold; }
+  #mem { font-family: monospace; }
+  li { margin: .3rem 0; }
+</style>
+</head>
+<body>
+<h1>polish crash test</h1>
+<p>mode: <code id="mode"></code> — <span id="status">starting…</span></p>
+<p id="mem"></p>
+<div id="help" hidden>
+  <p>Point polish's <code>test_url</code> at this page with a <code>mode</code> parameter, e.g.
+    <code>http://host:8000/crash-test-page.html?mode=oom-js</code>. polish appends <code>cb=</code> itself.</p>
+  <p>Modes (open one here to try it by hand; nothing is reported without <code>cb</code>):</p>
+  <ul id="modes"></ul>
+  <p>Every mode first runs <code>warmup</code> passing tests (default 5) so you can check that partial
+    results survive the crash. <code>chunk_mb</code> sets how much each allocation step adds (default 64).</p>
+</div>
+<!-- display:none: nodes still live in Blink's heap, without layout cost. -->
+<div id="dom-sink" style="display:none"></div>
+<script>
+"use strict";
+/*
+ * Deliberately misbehaving page for validating polish's crash detection.
+ *
+ *   ?mode=<mode>&warmup=<n>&chunk_mb=<mb>
+ *
+ * A mode that fails to trigger its failure reports a final "fail" result
+ * saying so, so a run never silently looks like a pass.
+ */
+const MODES = {
+  "pass":       ["control: passing run", "passed"],
+  "fail":       ["control: failing test plus an uncaught error, no crash", "failed (not crashed)"],
+  "oom-js":     ["fills the V8 heap with small objects until V8 aborts the renderer", "crashed: renderer_oom (or native_crash SIGTRAP / lmk_kill)"],
+  "oom-buffer": ["allocates and touches ArrayBuffers until the system runs out of memory", "crashed: lmk_kill or renderer_oom"],
+  "oom-dom":    ["creates DOM nodes until Blink's heap runs out", "crashed: renderer_oom (or native_crash / lmk_kill)"],
+  "hang":       ["busy-loops the main thread forever (no crash, heartbeats stop)", "hung after heartbeat_timeout"],
+  "silent":     ["page stays responsive but stops sending heartbeats and never reports a result", "hung after heartbeat_timeout"],
+  "manual":     ["keeps heartbeating; type chrome://crash (renderer) or chrome://gpucrash (GPU) in the address bar", "crashed: native_crash"],
+};
+
+if (!window.polish) {
+  // polish-client.js failed to load: keep the page usable by hand.
+  console.error("polish-client.js not loaded; nothing will be reported");
+  const nop = () => Promise.resolve();
+  window.polish = { enabled: false, env() {}, test() {}, progress() {}, log() {}, result: nop,
+    run: (s, n, fn) => Promise.resolve().then(fn).catch(() => {}) };
+}
+
+const params = new URLSearchParams(location.search);
+const mode = params.get("mode") || "";
+const warmup = Math.max(0, parseInt(params.get("warmup") || "5", 10) || 0);
+const chunkMB = Math.max(1, parseInt(params.get("chunk_mb") || "64", 10) || 64);
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const MB = 1024 * 1024;
+
+$("mode").textContent = mode || "(none)";
+function status(s) { $("status").textContent = s; }
+
+function memText() {
+  const m = performance.memory;
+  return m ? `JS heap ${(m.usedJSHeapSize / MB).toFixed(0)} / limit ${(m.jsHeapSizeLimit / MB).toFixed(0)} MB` : "";
+}
+
+// Logs progress at most every `everyMB` so the run page shows how far it got.
+function progressLogger(label, everyMB = 256) {
+  let next = everyMB;
+  return (totalMB) => {
+    $("mem").textContent = `${label}: ${totalMB.toFixed(0)} MB allocated. ${memText()}`;
+    polish.progress(warmup, warmup + 1, `${label}: ${totalMB.toFixed(0)} MB`);
+    if (totalMB >= next) {
+      console.log(`${label}: ${totalMB.toFixed(0)} MB allocated. ${memText()}`);
+      next += everyMB;
+    }
+  };
+}
+
+async function survived(what) {
+  console.error(`crash test "${mode}" did not crash: ${what}`);
+  polish.test({ suite: "crash", name: mode, status: "fail",
+    error: { message: `expected a crash but the page survived: ${what}` } });
+  await polish.result({ status: "fail" });
+  status("survived (reported as fail)");
+}
+
+const hold = []; // keeps everything reachable so nothing is collected
+
+const run = {
+  async "pass"() {
+    await polish.run("control", "passes", () => {});
+    await polish.result();
+    status("done (pass)");
+  },
+
+  async "fail"() {
+    await polish.run("control", "fails on purpose", () => { throw new Error("intentional failure"); });
+    setTimeout(() => { throw new Error("intentional uncaught error"); }, 0);
+    await sleep(100);
+    await polish.result();
+    status("done (fail)");
+  },
+
+  async "oom-js"() {
+    const log = progressLogger("V8 heap");
+    let total = 0;
+    // ~chunkMB of small objects per step; yield between steps so logs and
+    // heartbeats keep flowing until the very end.
+    const perChunk = Math.max(1, Math.floor(chunkMB * MB / 64));
+    for (;;) {
+      const a = new Array(perChunk);
+      for (let i = 0; i < perChunk; i++) a[i] = { i, s: "x" + i, o: { v: i } };
+      hold.push(a);
+      total += chunkMB;
+      log(total);
+      await sleep(0);
+    }
+  },
+
+  async "oom-buffer"() {
+    const log = progressLogger("ArrayBuffers");
+    let total = 0, size = chunkMB;
+    for (;;) {
+      try {
+        const b = new Uint8Array(size * MB);
+        b.fill(1); // touch every page so it counts against RSS
+        hold.push(b);
+        total += size;
+        log(total);
+      } catch (e) {
+        console.warn(`ArrayBuffer of ${size} MB failed after ${total} MB: ${e}`);
+        if (size <= 1) return survived(`every ArrayBuffer allocation fails after ${total} MB (${e})`);
+        size = Math.max(1, size >> 1);
+      }
+      await sleep(0);
+    }
+  },
+
+  async "oom-dom"() {
+    const log = progressLogger("DOM (approx.)");
+    const sink = $("dom-sink");
+    let total = 0;
+    const text = "polish ".repeat(32);
+    const perChunk = Math.max(1000, Math.floor(chunkMB * MB / 512)); // ~512 B per node
+    for (;;) {
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < perChunk; i++) {
+        const d = document.createElement("div");
+        d.className = "n" + (i & 1023);
+        d.setAttribute("data-i", i);
+        d.appendChild(document.createTextNode(text + i));
+        frag.appendChild(d);
+      }
+      sink.appendChild(frag);
+      total += chunkMB;
+      log(total);
+      await sleep(0);
+    }
+  },
+
+  async "hang"() {
+    status("hanging (busy loop)");
+    console.log("entering infinite loop");
+    await sleep(1500); // let the log reach the server first
+    // eslint-disable-next-line no-constant-condition
+    let x = 0; while (true) { x++; }
+  },
+
+  async "silent"() {
+    status("silent");
+    console.log("going silent: no more heartbeats or results");
+    await sleep(1500);
+    // Stop polish-client's heartbeat and flush timers; the page itself stays
+    // alive and responsive.
+    const id = setTimeout(() => {}, 0);
+    for (let i = 0; i <= id; i++) { clearInterval(i); clearTimeout(i); }
+    $("mem").textContent = "timers cleared; the page is idle";
+  },
+
+  async "manual"() {
+    status("waiting: type chrome://crash in the address bar");
+    console.log("manual crash mode: waiting for chrome://crash");
+    // polish-client keeps heartbeating, so only the crash (or run_timeout) ends this.
+  },
+};
+
+(async () => {
+  if (!run[mode]) {
+    $("help").hidden = false;
+    const ul = $("modes");
+    for (const [m, [desc, expect]] of Object.entries(MODES)) {
+      const li = document.createElement("li");
+      const u = new URL(location.href);
+      u.searchParams.set("mode", m);
+      li.innerHTML = `<a></a> — ${desc}. <em>Expected polish status: ${expect}.</em>`;
+      li.firstChild.href = u.toString();
+      li.firstChild.textContent = m;
+      ul.appendChild(li);
+    }
+    status(mode ? `unknown mode "${mode}"` : "pick a mode");
+    if (polish.enabled) {
+      polish.test({ suite: "crash", name: "mode", status: "error",
+        error: { message: `unknown or missing ?mode= (got "${mode}"); valid: ${Object.keys(MODES).join(", ")}` } });
+      await polish.result({ status: "fail" });
+    }
+    return;
+  }
+
+  polish.env({ suiteVersion: "crash-test-1", crashMode: mode, chunkMB, expected: MODES[mode][1] });
+  polish.progress(0, warmup + 1);
+  status(`warm-up (${warmup} tests)`);
+  for (let i = 1; i <= warmup; i++) {
+    await polish.run("warmup", `warm-up test ${i}`, () => sleep(20));
+  }
+  // Give the batched test results time to reach the server before the crash.
+  await sleep(1500);
+  console.log(`starting crash mode "${mode}" (expected: ${MODES[mode][1]}). ${memText()}`);
+  status(`running ${mode}…`);
+  try {
+    await run[mode]();
+  } catch (e) {
+    await survived(`threw ${e && e.name}: ${e && e.message}`);
+  }
+})();
+</script>
+</body>
+</html>

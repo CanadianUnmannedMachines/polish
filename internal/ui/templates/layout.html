@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{{if .Refresh}}<meta name="polish-refresh" content="10">{{end}}
+<title>{{.Title}} · polish</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">polish</a>
+  <nav>
+    <a href="/" {{if eq .Nav "matrix"}}class="on"{{end}}>Results</a>
+    <a href="/chrome-map" {{if eq .Nav "chrome"}}class="on"{{end}}>Chrome versions</a>
+    <a href="/devices" {{if eq .Nav "devices"}}class="on"{{end}}>Devices</a>
+  </nav>
+  {{if .Refresh}}<span class="live" title="Page refreshes every 10s while runs are active">● live</span>{{end}}
+</header>
+<main>
+{{if .Flash}}<div class="flash ok">{{.Flash}}</div>{{end}}
+{{if .Error}}<div class="flash err">{{.Error}}</div>{{end}}
+{{template "content" .Data}}
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

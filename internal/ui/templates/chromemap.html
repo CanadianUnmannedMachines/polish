@@ -1,0 +1,21 @@
+{{define "content"}}
+<h1>Browser → Chrome versions</h1>
+{{if .}}
+<table class="list">
+  <thead><tr><th>Browser</th><th>Version</th><th>Code</th><th></th><th>Chrome</th><th>Source</th><th>First seen</th></tr></thead>
+  <tbody>
+  {{range .}}
+  <tr>
+    <td><a href="/browsers/{{path .Package}}">{{.Browser}}</a></td>
+    <td>{{.VersionName}}</td>
+    <td class="mono">{{.VersionCode}}</td>
+    <td>→</td>
+    <td class="mono"><b>Chrome {{.ChromeVersion}}</b></td>
+    <td><small title="userAgentData = UA client hints full version list (exact); userAgent/header = parsed from the User-Agent string (minor version may be reduced to 0)">{{.Source}}</small></td>
+    <td>{{ago .FirstSeen}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}<p class="empty">No mappings yet. They are recorded the first time a test page reports in from each browser version.</p>{{end}}
+{{end}}

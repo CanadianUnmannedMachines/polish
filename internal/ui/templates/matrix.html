@@ -1,0 +1,65 @@
+{{define "content"}}
+<h1>Results</h1>
+<form class="filters" method="get" action="/">
+  <label>Browser
+    <select name="package" onchange="this.form.submit()">
+      <option value="">All browsers</option>
+      {{range .Packages}}<option value="{{.Package}}" {{if eq .Package $.Package}}selected{{end}}>{{.BrowserName}} ({{.Versions}})</option>{{end}}
+    </select>
+  </label>
+  <label>Status
+    <select name="status" onchange="this.form.submit()">
+      <option value="">Any status</option>
+      {{range .Statuses}}<option value="{{.}}" {{if eq . $.Status}}selected{{end}}>{{statusLabel .}}</option>{{end}}
+    </select>
+  </label>
+  <noscript><button>Filter</button></noscript>
+</form>
+
+{{if not .Devices}}
+<p class="empty">No devices yet. Start an adb server and connect the phones; they appear within 15 seconds.</p>
+{{else if not .Rows}}
+<p class="empty">No browser versions match. New builds appear here once the watcher picks them up from the drop folder.</p>
+{{else}}
+<div class="scroll">
+<table class="matrix">
+  <thead>
+    <tr>
+      <th class="sticky">Browser</th>
+      <th>Chrome</th>
+      {{range .Devices}}<th class="dev" title="{{.Serial}} · {{.Model}}"><div>Android {{.AndroidRelease}}</div><small>API {{.SDKInt}} · {{.Name}}</small>{{if not .Online}}<small class="off">offline</small>{{end}}</th>{{end}}
+    </tr>
+  </thead>
+  <tbody>
+  {{range .Rows}}
+    <tr>
+      <td class="sticky"><a href="/browsers/{{path .AV.Package}}"><b>{{.AV.BrowserName}}</b></a> {{.AV.VersionName}}<br><small>{{.AV.VersionCode}} · {{ago .AV.DetectedAt}}</small></td>
+      <td class="mono">{{if .Chrome}}{{.Chrome}}{{else}}<span class="muted">—</span>{{end}}</td>
+      {{range .Cells}}
+        {{if .}}
+          {{if .Multi}}
+          <td class="cell {{.Class}}"><a href="/batches/{{path .BatchID}}?device={{q .Serial}}"
+              title="{{.Passed}} passed, {{.Failed}} failed, {{.Crashed}} crashed, {{.Hung}} hung, {{.Timeout}} timed out of {{.Completed}} completed; 95% CI of pass rate {{.Pass.CI}}">
+            <span class="badge">{{statusLabel .Label}}</span>
+            {{if .Pass.N}}<small><b>{{.Pass.Pct}}</b> <span class="muted">({{.Pass.CI}})</span></small>{{end}}
+            <small>{{.Done}}/{{.Iterations}} runs{{if .Crashed}} · <span class="crashes">{{.Crashed}} crash</span>{{end}}</small>
+            {{if eq .Trigger "retest"}}<small class="muted">retest</small>{{end}}
+          </a></td>
+          {{else}}
+          <td class="cell {{.Class}}"><a href="/runs/{{.LatestRunID}}">
+            <span class="badge">{{statusLabel .Label}}</span>
+            {{if eq .Trigger "retest"}}<small class="muted">retest</small>{{end}}
+          </a></td>
+          {{end}}
+        {{else}}<td class="cell none">·</td>{{end}}
+      {{end}}
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+<p class="legend">
+  {{range .Statuses}}<span class="badge {{statusClass .}}">{{statusLabel .}}</span>{{end}}
+</p>
+{{end}}
+{{end}}

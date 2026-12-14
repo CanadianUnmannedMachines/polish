@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>polish example test page</title>
+<!-- Load first so every console message and error is captured. -->
+<script src="polish-client.js"></script>
+</head>
+<body>
+<h1>polish example</h1>
+<p id="status">running…</p>
+<script>
+// A tiny test harness. Replace with your own framework and report each test
+// with polish.test(...) or polish.run(...).
+const tests = [
+  ["dom", "querySelector finds body", () => { if (!document.querySelector("body")) throw new Error("no body"); }],
+  ["js", "Array.prototype.at", () => { if ([1, 2, 3].at(-1) !== 3) throw new Error("at(-1) != 3"); }],
+  ["js", "structuredClone", () => { const o = { a: new Map([[1, 2]]) }; if (structuredClone(o).a.get(1) !== 2) throw new Error("clone failed"); }],
+  ["storage", "IndexedDB opens", () => new Promise((res, rej) => {
+    const r = indexedDB.open("polish-example", 1);
+    r.onsuccess = () => { r.result.close(); res(); };
+    r.onerror = () => rej(r.error);
+  })],
+  ["css", ":has() supported", () => { if (!CSS.supports("selector(:has(a))")) throw new Error(":has unsupported"); }],
+  ["timing", "setTimeout fires", () => new Promise((res) => setTimeout(res, 50))],
+];
+
+(async () => {
+  polish.env({ suiteVersion: "example-1" });
+  polish.progress(0, tests.length);
+  for (const [suite, name, fn] of tests) {
+    console.log("running", suite, name);
+    await polish.run(suite, name, fn);
+  }
+  await polish.result();
+  document.getElementById("status").textContent = "done";
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{{define "content"}}
+<h1>Devices</h1>
+{{if .}}
+<table class="list">
+  <thead><tr><th>Device</th><th>Serial</th><th>Android</th><th>API</th><th>State</th><th>Queued jobs</th><th>Last seen</th></tr></thead>
+  <tbody>
+  {{range .}}
+  <tr>
+    <td>{{.Name}}{{if .Label}} <small>{{.Model}}</small>{{end}}</td>
+    <td class="mono">{{.Serial}}</td>
+    <td>{{.AndroidRelease}}</td>
+    <td>{{.SDKInt}}</td>
+    <td>{{if .Online}}<span class="badge st-passed">online</span>{{else}}<span class="badge st-error">offline</span>{{end}}</td>
+    <td>{{.Queue}}</td>
+    <td>{{ago .LastSeen}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}<p class="empty">No devices have connected yet.</p>{{end}}
+{{end}}

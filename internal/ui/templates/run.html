@@ -1,0 +1,96 @@
+{{define "content"}}
+{{$r := .Run}}
+<p class="crumbs"><a href="/">Results</a> › <a href="/browsers/{{path $r.Package}}">{{$r.BrowserName}}</a> › <a href="/batches/{{path $r.BatchID}}">batch</a> › run {{$r.ID}}</p>
+<h1>{{$r.BrowserName}} {{$r.VersionName}} on Android {{$r.AndroidRelease}} <span class="badge big {{statusClass $r.Status}}">{{statusLabel $r.Status}}</span></h1>
+{{if $r.Detail}}<p class="detail {{statusClass $r.Status}}">{{$r.Detail}}</p>{{end}}
+
+<dl class="facts">
+  <dt>Device</dt><dd>{{$r.DeviceName}} <small class="mono">{{$r.DeviceSerial}}</small> · API {{$r.SDKInt}}</dd>
+  <dt>Package</dt><dd class="mono">{{$r.Package}} · versionCode {{$r.VersionCode}}{{if .AV.MinSDK}} · minSdk {{.AV.MinSDK}}{{end}}</dd>
+  <dt>Chrome version</dt><dd class="mono">{{if $r.ChromeVersion}}{{$r.ChromeVersion}}{{else}}—{{end}}</dd>
+  <dt>Iteration</dt><dd>{{$r.Iteration}} of {{$r.Iterations}} · <a href="/batches/{{path $r.BatchID}}?device={{q $r.DeviceSerial}}">batch statistics</a></dd>
+  <dt>Trigger</dt><dd>{{$r.Trigger}}{{if $r.Reason}} — {{$r.Reason}}{{end}}{{if $r.Reinstall}} (reinstall){{end}}</dd>
+  <dt>Started</dt><dd>{{ts $r.StartedAt}} · {{dur $r.Duration}}</dd>
+  <dt>Tests</dt><dd>{{$r.Passed}} passed · {{$r.Failed}} failed · {{$r.Skipped}} skipped · {{$r.Total}} total</dd>
+  {{if $r.UserAgent}}<dt>User agent</dt><dd class="mono small">{{$r.UserAgent}}</dd>{{end}}
+</dl>
+
+<form method="post" action="/browsers/{{path $r.Package}}/retest" class="inline">
+  <input type="hidden" name="version_code" value="{{$r.VersionCode}}">
+  <input type="hidden" name="devices" value="{{$r.DeviceSerial}}">
+  <input type="text" name="reason" placeholder="Reason (optional)">
+  <input type="number" name="repeat" min="1" max="100000" value="1" title="repetitions" style="width:6em">
+  <label><input type="checkbox" name="reinstall"> reinstall</label>
+  <button>Re-test on this device</button>
+</form>
+
+{{if .Crashes}}
+<section class="panel crash">
+  <h2>Crashes ({{len .Crashes}})</h2>
+  {{range .Crashes}}
+  <details open>
+    <summary><b>{{statusLabel .Kind}}</b> in <span class="mono">{{.Process}}</span>{{if .Signal}} · {{.Signal}}{{end}} · {{ts .DetectedAt}}</summary>
+    <pre class="log">{{.Excerpt}}</pre>
+  </details>
+  {{end}}
+</section>
+{{end}}
+
+<section class="panel">
+  <h2>Tests <small>{{range $k, $v := .Counts}}<span class="badge st-t-{{$k}}">{{$k}} {{$v}}</span> {{end}}</small></h2>
+  {{if .Tests}}
+  <input type="search" class="filter" placeholder="Filter tests…" data-filter="#tests tbody tr">
+  <table id="tests" class="list">
+    <thead><tr><th>Status</th><th>Suite</th><th>Test</th><th>Time</th><th>Error</th></tr></thead>
+    <tbody>
+    {{range .Tests}}
+    <tr class="t-{{.Status}}">
+      <td><span class="badge st-t-{{.Status}}">{{.Status}}</span></td>
+      <td>{{.Suite}}</td>
+      <td><a href="/tests?suite={{q .Suite}}&name={{q .Name}}">{{.Name}}</a></td>
+      <td class="num">{{durms .DurationMS}}</td>
+      <td>{{if .ErrorMessage}}<details><summary>{{.ErrorMessage}}</summary>{{if .Detail}}<pre>{{.Detail}}</pre>{{end}}{{if .ErrorStack}}<pre>{{.ErrorStack}}</pre>{{end}}</details>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="muted">No test results reported.</p>{{end}}
+</section>
+
+{{if .Errors}}
+<section class="panel">
+  <h2>Errors ({{len .Errors}})</h2>
+  <table class="list">
+  {{range .Errors}}
+    <tr><td class="mono small">{{ms .TS}}</td><td><span class="badge lvl-{{.Level}}">{{.Level}}</span></td>
+      <td>{{.Message}}{{if .Source}}<br><small class="mono">{{.Source}}:{{.Line}}:{{.Col}}</small>{{end}}{{if .Stack}}<details><summary>stack</summary><pre>{{.Stack}}</pre></details>{{end}}</td></tr>
+  {{end}}
+  </table>
+</section>
+{{end}}
+
+<section class="panel">
+  <h2>Console ({{len .Logs}})</h2>
+  {{if .Logs}}
+  <input type="search" class="filter" placeholder="Filter console…" data-filter="#console tr">
+  <table id="console" class="list console">
+  {{range .Logs}}<tr class="lvl-{{.Level}}"><td class="mono small">{{ms .TS}}</td><td>{{.Level}}</td><td class="mono">{{.Message}}</td></tr>{{end}}
+  </table>
+  {{else}}<p class="muted">Nothing logged.</p>{{end}}
+</section>
+
+<section class="panel">
+  <h2>Environment</h2>
+  {{if $r.Env}}<pre class="json">{{pretty $r.Env}}</pre>{{else}}<p class="muted">The page did not send a start message.</p>{{end}}
+  {{if $r.Summary}}<details><summary>Final result message</summary><pre class="json">{{pretty $r.Summary}}</pre></details>{{end}}
+</section>
+
+<section class="panel">
+  <details>
+    <summary><h2 class="inline">Raw events ({{len .Events}})</h2></summary>
+    {{range .Events}}
+    <details><summary class="mono small">#{{.ID}} {{.Type}} seq {{.Seq}} · {{ts .ReceivedAt}}</summary><pre class="json">{{pretty .Payload}}</pre></details>
+    {{end}}
+  </details>
+</section>
+{{end}}
